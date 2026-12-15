@@ -37,7 +37,7 @@ test('works on a mobile viewport with keyboard-accessible controls', async ({ pa
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Requests', exact: true }).click();
-  await page.getByLabel('Workflow', { exact: true }).selectOption('leave');
+  await page.getByRole('combobox', { name: 'Workflow', exact: true }).selectOption('leave');
   await expect(page.getByLabel('Start date', { exact: true })).toBeVisible();
   await page.getByLabel('Request title').fill('Demo leave request');
   await page.getByLabel('Requester').fill('Casey Park');
