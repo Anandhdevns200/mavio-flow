@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.angular/
+bin/
+obj/
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/

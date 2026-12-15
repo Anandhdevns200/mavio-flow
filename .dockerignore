@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/bin
+**/obj
+**/.angular
+**/dist
+**/.env*
+**/test-results
+Documentation
+Tests

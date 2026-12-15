@@ -1,0 +1,166 @@
+<div class="app product" [class.dark]="dark()" [class.violet]="product.accent === 'violet'" [class.compact]="collapsed()">
+  @if (data(); as state) {
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="topbar">
+      <button class="secondary mobile" type="button" (click)="sidebar.set(!sidebar())"
+        aria-controls="product-navigation" [attr.aria-expanded]="sidebar()">{{ sidebar() ? 'Close menu' : 'Menu' }}</button>
+      <button class="secondary desktop-nav" type="button" (click)="collapsed.set(!collapsed())" aria-controls="product-navigation" [attr.aria-expanded]="!collapsed()">{{ collapsed() ? 'Show navigation' : 'Hide navigation' }}</button>
+      <div><strong>{{ product.name }}</strong><span class="demo-badge">Demo workspace</span></div>
+      <button class="secondary" type="button" (click)="theme()">{{ dark() ? 'Light mode' : 'Dark mode' }}</button>
+    </header>
+    <aside class="sidebar" [class.open]="sidebar()">
+      <div class="brand"><img src="/media/mavio-approved.svg" alt="" width="38" height="38"><div><strong>MAVIO</strong><span>{{ product.name.split(' ')[1] }}</span></div></div>
+      <nav id="product-navigation" [attr.aria-label]="product.name">
+        <button type="button" (click)="select('overview')" [class.active]="page() === 'overview'"
+          [attr.aria-current]="page() === 'overview' ? 'page' : null"><span aria-hidden="true">◫</span>Overview</button>
+        @for (link of product.pages; track link.id) {
+          <button type="button" (click)="select(link.id)" [class.active]="page() === link.id"
+            [attr.aria-current]="page() === link.id ? 'page' : null"><span aria-hidden="true">{{ link.icon }}</span>{{ link.label }}</button>
+        }
+        <button type="button" (click)="select('settings')" [class.active]="page() === 'settings'"><span aria-hidden="true">⚙</span>Demo settings</button>
+      </nav>
+      <a class="home-link" href="https://mavio-infotech.onrender.com/">Back to MAVIO Infotech</a>
+    </aside>
+    <main id="main" tabindex="-1">
+      <h1>{{ current()?.label ?? (page() === 'settings' ? 'Demo settings' : 'Overview') }}</h1>
+      @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+      @if (page() === 'overview') {
+        <p class="lead">{{ product.summary }}</p>
+        <section class="kpis" aria-label="Workspace metrics">
+          @for (item of state.metrics; track item.label) {
+            <article><span>{{ item.label }}</span><strong>{{ item.value }}</strong><small>{{ item.note }}</small></article>
+          }
+        </section>
+        <section class="panel chart">
+          <h2>{{ product.chart }}</h2>
+          @for (item of state.chart; track item.label) {
+            <button class="chart-row" type="button" (click)="select(product.chartsPage, item.label)" [attr.aria-label]="'Show ' + item.label + ': ' + item.value">
+              <span>{{ item.label }}</span><meter [min]="0" [max]="chartMax()" [value]="item.value" aria-hidden="true"></meter><strong>{{ item.value }}</strong>
+            </button>
+          }
+        </section>
+      } @else if (page() === 'settings') {
+        <section class="panel"><h2>Isolated demo workspace</h2><p>All records are fictional. Workspaces expire after 12 hours and reset on service restarts.</p>
+          @if (resetPending()) {
+            <p>Restore the sample records and discard your changes?</p>
+            <div class="actions"><button class="primary" type="button" [disabled]="busy()" (click)="reset()">Restore sample data</button>
+              <button class="secondary" type="button" (click)="resetPending.set(false)">Cancel</button></div>
+          } @else { <button class="secondary" type="button" (click)="resetPending.set(true)">Reset demo</button> }
+        </section>
+      } @else if (current(); as view) {
+        <div [class.work-grid]="view.forms.length && !view.kanban" [class.pipeline-layout]="view.kanban">
+          <section class="panel"><div class="section-top">
+            <div class="filters">
+              <label>Search <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event); pageIndex.set(0)" placeholder="Search records"></label>
+              @if (filters().length) {
+                <label>Filter <select [ngModel]="filter()" (ngModelChange)="filter.set($event); pageIndex.set(0)">
+                  <option value="">All values</option>
+                  @for (value of filters(); track value) { <option [value]="value">{{ value }}</option> }
+                </select></label>
+              }
+            </div>
+            @if (view.export) { <a class="primary" href="/api/reports/export.csv" download>Export CSV</a> }
+          </div>
+          @if (view.kanban) {
+            <div class="board" aria-label="Sales pipeline">
+              @for (lane of state.options['stage']; track lane.value) {
+                <section class="lane" (dragover)="$event.preventDefault()" (drop)="drop($event, lane.value)">
+                  <h2>{{ lane.label }}</h2>
+                  @for (row of rows(); track row.id) {
+                    @if (row.values['stage'] === lane.value) {
+                      <article class="deal" draggable="true" (dragstart)="dragged = row.id" (dragend)="dragged = undefined">
+                        <strong>{{ row.values['name'] }}</strong><small>{{ row.values['company'] }} · ${{ row.values['value'] }}</small>
+                        <label>Stage <select [ngModel]="row.values['stage']" (ngModelChange)="stage(row.id, $event)" [disabled]="busy()">
+                          @for (option of state.options['stage']; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                        </select></label>
+                        <button type="button" class="text-button" (click)="edit(row, view.forms[0])">Edit opportunity</button>
+                      </article>
+                    }
+                  }
+                </section>
+              }
+            </div>
+            @if (!rows().length) { <p>No opportunities match the filters.</p> }
+          } @else {
+            <div class="table-wrap" tabindex="0" [attr.aria-label]="view.label + ' table'"><table>
+              <thead><tr>
+                @for (key of view.columns; track key) { <th scope="col">{{ label(key) }}</th> }
+                @if (view.forms[0]?.editable || view.task) { <th scope="col">Action</th> }
+              </tr></thead>
+              <tbody>
+                @for (row of visibleRows(); track row.id) {
+                  <tr>
+                    @for (key of view.columns; track key) { <td>{{ row.values[key] }}</td> }
+                    @if (view.forms[0]?.editable || view.task) {
+                      <td>@if (view.forms[0]?.editable) { <button type="button" class="text-button" (click)="edit(row, view.forms[0])">Edit</button> }
+                        @if (view.task) { <button type="button" class="text-button" [disabled]="busy()" (click)="complete(row.id)">{{ row.values['status'] === 'Open' ? 'Complete' : 'Reopen' }}</button> }</td>
+                    }
+                  </tr>
+                } @empty { <tr><td [attr.colspan]="view.columns.length + 1">No records match the filters.</td></tr> }
+              </tbody>
+            </table></div>
+            @if (rows().length > 10) {
+              <div class="pagination"><button type="button" class="secondary" (click)="pageIndex.set(pageIndex() - 1)" [disabled]="pageIndex() === 0">Previous</button>
+                <span>Page {{ pageIndex() + 1 }} · {{ rows().length }} records</span>
+                <button type="button" class="secondary" (click)="pageIndex.set(pageIndex() + 1)" [disabled]="(pageIndex() + 1) * 10 >= rows().length">Next</button></div>
+            }
+          }
+          </section>
+
+          @if (view.forms.length) {
+            <section class="panel">
+              @if (view.forms.length > 1) {
+                <div class="action-tabs" aria-label="Actions">
+                  @for (form of view.forms; track form.action; let index = $index) {
+                    <button type="button" class="secondary" [attr.aria-pressed]="activeForm() === index" (click)="activeForm.set(index)">{{ form.label }}</button>
+                  }
+                </div>
+              }
+              @if (view.forms[activeForm()]; as editor) {
+                <form (ngSubmit)="submit(editor)">
+                  <h2>{{ editor.label }}</h2>
+                  @if (editor.action === 'import') { <label>Choose CSV file <input type="file" accept=".csv,text/csv" (change)="loadCsv($event)"></label> }
+                  @for (field of fields(editor); track field.key) {
+                    <label>{{ field.label }}
+                      @switch (field.type) {
+                        @case ('select') {
+                          <select [name]="field.key" [ngModel]="values[editor.action]?.[field.key] ?? ''"
+                            (ngModelChange)="setField(editor.action, field.key, $event)" [required]="!field.optional">
+                            <option value="">Choose {{ field.label.toLowerCase() }}</option>
+                            @for (option of options(field); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                          </select>
+                        }
+                        @case ('textarea') {
+                          <textarea rows="4" [name]="field.key" [ngModel]="values[editor.action]?.[field.key] ?? ''"
+                            (ngModelChange)="setField(editor.action, field.key, $event)" [required]="!field.optional"></textarea>
+                        }
+                        @default {
+                          <input [type]="field.type" [name]="field.key" [ngModel]="values[editor.action]?.[field.key] ?? ''"
+                            (ngModelChange)="setField(editor.action, field.key, $event)" [required]="!field.optional" step="any">
+                        }
+                      }
+                      @if (field.hint) { <small>{{ field.hint }}</small> }
+                    </label>
+                  }
+                  <button type="submit" class="primary" [disabled]="busy()">{{ editor.label }}</button>
+                </form>
+              }
+            </section>
+          }
+        </div>
+      }
+    </main>
+  } @else {
+    <main class="landing">
+      <div class="brand"><img src="/media/mavio-approved.svg" alt="" width="44" height="44"><div><strong>MAVIO</strong><span>{{ product.name.split(' ')[1] }}</span></div></div>
+      <div class="landing-copy"><p class="demo-badge">Interactive product demo</p><h1>{{ product.tagline }}</h1><p>{{ product.summary }}</p>
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        @if (loading()) { <p class="skeleton" role="status">Checking your workspace…</p> }
+        @else { <button type="button" class="primary" (click)="start()" [disabled]="busy()">{{ busy() ? 'Opening workspace…' : 'Launch demo workspace' }}</button> }
+      </div>
+      <a class="home-link" href="https://mavio-infotech.onrender.com/">Back to MAVIO Infotech</a>
+    </main>
+  }
+</div>

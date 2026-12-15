@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: mavio-flow
+    runtime: docker
+    plan: free
+    region: singapore
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health/ready
+    envVars:
+      - key: ProductEphemeralPostgres
+        value: "true"
+      - key: TrustRenderIngress
+        value: "true"
+      - key: Staff__Enabled
+        value: "false"
