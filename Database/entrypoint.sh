@@ -9,7 +9,7 @@ export PGDATA="$(mktemp -d /tmp/inventory-db.XXXXXX)"
 socket="$(mktemp -d /tmp/inventory-socket.XXXXXX)"
 pgbin="$(find /usr/lib/postgresql -name pg_ctl -type f | sort -V | tail -n1)"
 pgbin="${pgbin%/*}"
-"$pgbin/initdb" -D "$PGDATA" -U app --auth-local=trust --auth-host=reject >/dev/null
+"$pgbin/initdb" -D "$PGDATA" -U app --encoding=UTF8 --locale=C --auth-local=trust --auth-host=reject >/dev/null
 "$pgbin/pg_ctl" -D "$PGDATA" -o "-c listen_addresses='' -c unix_socket_directories=$socket -c shared_buffers=24MB -c max_connections=24" -w start
 "$pgbin/createdb" -h "$socket" -U app inventory
 export ConnectionStrings__Product="Host=$socket;Database=inventory;Username=app;Maximum Pool Size=12"

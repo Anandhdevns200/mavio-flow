@@ -41,9 +41,9 @@ public sealed class DemoController(WorkspaceService service) : ControllerBase
     [HttpPost("demo/reset")]
     public async Task<IActionResult> Reset(CancellationToken ct) => ResponseFor(await service.Reset(WorkspaceId, ct));
 
-    [HttpPost("actions/{action}")]
-    public async Task<IActionResult> Apply(string action, Dictionary<string, string> fields, CancellationToken ct) =>
-        ResponseFor(await service.Update(WorkspaceId, action, fields, ct));
+    [HttpPost("actions/{command}")]
+    public async Task<IActionResult> Apply(string command, Dictionary<string, string> fields, CancellationToken ct) =>
+        ResponseFor(await service.Update(WorkspaceId, command, fields, ct));
 
     [HttpGet("reports/export.csv")]
     public async Task<IActionResult> Export(CancellationToken ct)

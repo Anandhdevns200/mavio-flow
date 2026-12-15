@@ -1,4 +1,4 @@
-name: Verify Inventory
+name: Verify MAVIO flow
 on:
   push:
   pull_request:
@@ -11,13 +11,13 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_DB: inventory
+          POSTGRES_DB: product
           POSTGRES_USER: testuser
           POSTGRES_PASSWORD: test-only-password
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U testuser -d inventory"
+          --health-cmd "pg_isready -U testuser -d product"
           --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v4
@@ -41,12 +41,12 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5088
           ASPNETCORE_WEBROOT: ${{ github.workspace }}/Client/dist/mavio-flow/browser
-          ConnectionStrings__Product: Host=127.0.0.1;Database=inventory;Username=testuser;Password=test-only-password
+          ConnectionStrings__Product: Host=127.0.0.1;Database=product;Username=testuser;Password=test-only-password
         run: |
-          dotnet run --project Server/API/API.csproj --no-build > /tmp/inventory-api.log 2>&1 &
+          dotnet run --project Server/API/API.csproj --no-build > /tmp/product-api.log 2>&1 &
           for attempt in $(seq 1 30); do
             curl -fsS http://127.0.0.1:5088/health/ready && break
             sleep 1
           done
-          curl -fsS http://127.0.0.1:5088/health/ready || { cat /tmp/inventory-api.log; exit 1; }
+          curl -fsS http://127.0.0.1:5088/health/ready || { cat /tmp/product-api.log; exit 1; }
           cd Client && npx playwright test
