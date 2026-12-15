@@ -16,3 +16,7 @@ See the SQL schema in Database and the OpenAPI description at /openapi/v1.json. 
 
 Records and actions are capped to keep disposable workspaces small. This product demonstrates workflows over fictional records. It is designed for the public demo, with no external data integration or durable business records.
 Approval roles are simulated within each workspace. Escalation is triggered by checking overdue work, and notifications stay in the app.
+
+## Continuous deployment
+
+Render tracks the main branch and deploys after GitHub Actions checks pass.
