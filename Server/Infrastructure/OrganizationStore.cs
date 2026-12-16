@@ -70,6 +70,8 @@ public sealed class OrganizationStore(ProductDb db) : IOrganizationRepository
         memberships.ToTable("organization_memberships");
         memberships.HasKey(membership => new { membership.OrganizationId, membership.MemberId });
         memberships.HasIndex(membership => membership.MemberId);
+        memberships.HasOne<CustomerAccount>().WithMany()
+            .HasForeignKey(membership => membership.MemberId).OnDelete(DeleteBehavior.Restrict);
         memberships.Property(membership => membership.Role).HasMaxLength(32);
         memberships.HasOne(membership => membership.Organization).WithMany()
             .HasForeignKey(membership => membership.OrganizationId).OnDelete(DeleteBehavior.Cascade);

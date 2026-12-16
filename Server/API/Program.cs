@@ -16,6 +16,10 @@ var connection = builder.Configuration.GetConnectionString("Product") ??
 builder.Services.AddDbContext<ProductDb>(options => options.UseNpgsql(connection));
 builder.Services.AddScoped<IWorkspaceRepository, WorkspaceStore>();
 builder.Services.AddScoped<WorkspaceService>();
+builder.Services.AddScoped<CustomerStore>();
+builder.Services.AddScoped<ICustomerRepository>(services => services.GetRequiredService<CustomerStore>());
+builder.Services.AddScoped<IInvitationRepository>(services => services.GetRequiredService<CustomerStore>());
+builder.Services.AddScoped<IPasswordHasher<CustomerAccount>, PasswordHasher<CustomerAccount>>();
 builder.Services.AddScoped<IOrganizationRepository, OrganizationStore>();
 builder.Services.AddScoped<IStaffRepository, StaffStore>();
 builder.Services.AddScoped<IPasswordHasher<StaffAccount>, PasswordHasher<StaffAccount>>();
@@ -44,10 +48,34 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = 401; return Task.CompletedTask; };
     options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = 403; return Task.CompletedTask; };
 });
+builder.Services.AddAuthentication().AddCookie(CustomerController.Scheme, options =>
+{
+    options.Cookie.Name = "Mavio.Flow.Customer";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = false;
+    options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = 401; return Task.CompletedTask; };
+    options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = 403; return Task.CompletedTask; };
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        if (!Guid.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ||
+            !await context.HttpContext.RequestServices.GetRequiredService<ICustomerRepository>()
+                .Exists(id, context.HttpContext.RequestAborted))
+            context.RejectPrincipal();
+    };
+});
 builder.Services.AddAuthorization(options => options.AddPolicy("Demo", policy => policy.RequireRole("Demo")));
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
+    options.AddPolicy("customer-auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { Window = TimeSpan.FromMinutes(5), PermitLimit = 12 }));
+    options.AddPolicy("customer-invite", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { Window = TimeSpan.FromMinutes(5), PermitLimit = 30 }));
     options.AddPolicy("staff-login", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { Window = TimeSpan.FromMinutes(5), PermitLimit = 8 }));
@@ -81,6 +109,12 @@ app.Use(async (context, next) =>
     if (context.Request.Path.StartsWithSegments("/api"))
     {
         context.Response.Headers.CacheControl = "no-store";
+        if (context.Request.Path.StartsWithSegments("/api/customer") &&
+            !app.Configuration.GetValue<bool>("Customer:Enabled"))
+        {
+            context.Response.StatusCode = 404;
+            return;
+        }
         if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) &&
             (context.Request.Headers["X-Product-Request"] != "1" || context.Request.Headers["Sec-Fetch-Site"] == "cross-site"))
         {

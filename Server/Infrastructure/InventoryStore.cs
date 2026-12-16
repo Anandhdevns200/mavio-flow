@@ -21,6 +21,7 @@ public sealed class ProductDb(DbContextOptions<ProductDb> options) : DbContext(o
     protected override void OnModelCreating(ModelBuilder model)
     {
         OrganizationStore.Map(model);
+        CustomerStore.Map(model);
         var staff = model.Entity<StaffAccount>();
         staff.ToTable("staff");
         staff.HasKey(x => x.Id);

@@ -39,6 +39,7 @@ jobs:
         env:
           PRODUCT_BASE_URL: http://127.0.0.1:5088
           ASPNETCORE_ENVIRONMENT: Development
+          Customer__Enabled: 'true'
           ASPNETCORE_URLS: http://127.0.0.1:5088
           ASPNETCORE_WEBROOT: ${{ github.workspace }}/Client/dist/mavio-flow/browser
           ConnectionStrings__Product: Host=127.0.0.1;Database=product;Username=testuser;Password=test-only-password
@@ -49,4 +50,5 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:5088/health/ready || { cat /tmp/product-api.log; exit 1; }
+          PRODUCT_TEST_URL=http://127.0.0.1:5088 node Tests/Integration/customers.mjs
           cd Client && npx playwright test

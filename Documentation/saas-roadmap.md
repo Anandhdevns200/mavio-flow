@@ -8,10 +8,10 @@ Customer environments require persistent PostgreSQL with verified backups.
 - [x] Define separate organizations and memberships and add an additive migration.
 - [x] Create organizations and owner memberships in a single database transaction.
 - [x] List organizations through the requesting member's membership.
-- [ ] Add customer Identity accounts, email verification, password recovery, MFA,
-  JWT and rotated refresh tokens. Integrate member IDs with Identity.
-- [ ] Implement onboarding, invitation redemption, organization switching and
-  permission checks. Verify tenant isolation against PostgreSQL before allowing
+- [x] Add customer sign-up, password sign-in, and an isolated customer session.
+- [ ] Add email verification, password recovery, MFA, JWT and rotated refresh tokens.
+- [x] Implement organization onboarding and one-time employee invitation redemption.
+- [ ] Add organization switching and product permission checks before allowing
   customer workspace operations.
 - [ ] Move business operations behind tenant authorization. Review each workflow
   for actor identity, permissions, audit history, concurrency and reporting.
