@@ -16,6 +16,7 @@ var connection = builder.Configuration.GetConnectionString("Product") ??
 builder.Services.AddDbContext<ProductDb>(options => options.UseNpgsql(connection));
 builder.Services.AddScoped<IWorkspaceRepository, WorkspaceStore>();
 builder.Services.AddScoped<WorkspaceService>();
+builder.Services.AddScoped<IOrganizationRepository, OrganizationStore>();
 builder.Services.AddScoped<IStaffRepository, StaffStore>();
 builder.Services.AddScoped<IPasswordHasher<StaffAccount>, PasswordHasher<StaffAccount>>();
 builder.Services.AddSingleton(TimeProvider.System);
