@@ -9,7 +9,8 @@ Customer environments require persistent PostgreSQL with verified backups.
 - [x] Create organizations and owner memberships in a single database transaction.
 - [x] List organizations through the requesting member's membership.
 - [x] Add customer sign-up, password sign-in, and an isolated customer session.
-- [ ] Add email verification, password recovery, MFA, JWT and rotated refresh tokens.
+- [x] Verify customer email ownership, reset passwords and deliver employee invitations by email.
+- [ ] Add MFA, JWT and rotated refresh tokens.
 - [x] Implement organization onboarding and one-time employee invitation redemption.
 - [ ] Add organization switching and product permission checks before allowing
   customer workspace operations.

@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 
 interface Customer { id: string; email: string }
 interface Organization { id: string; name: string; role: string }
-interface Invitation { code: string; expiresAt: string }
+type AuthMode = 'signup' | 'verify' | 'login' | 'forgot' | 'reset';
 
 @Component({
   standalone: true,
@@ -47,12 +47,8 @@ interface Invitation { code: string; expiresAt: string }
                 </select>
               </label>
               <label>Employee email <input type="email" name="inviteEmail" [(ngModel)]="inviteEmail" maxlength="254" required></label>
-              <button [disabled]="busy() || !inviteOrganization || !inviteEmail">Generate invitation code</button>
+              <button [disabled]="busy() || !inviteOrganization || !inviteEmail">Send invitation email</button>
             </form>
-            @if (invitation(); as issued) {
-              <p>Send this one-time code privately to the employee. It expires at {{ expiration(issued) }}.</p>
-              <label>Invitation code <input readonly [value]="issued.code"></label>
-            }
           </section>
         }
         <section>
@@ -64,13 +60,30 @@ interface Invitation { code: string; expiresAt: string }
         </section>
       } @else {
         <section>
-          <h2>{{ signingUp ? 'Create an account' : 'Sign in' }}</h2>
+          <h2>{{ headings[mode] }}</h2>
           <form (ngSubmit)="authenticate()">
             <label>Email <input name="email" type="email" autocomplete="username" [(ngModel)]="email" required maxlength="254"></label>
-            <label>Password <input name="password" type="password" [attr.autocomplete]="signingUp ? 'new-password' : 'current-password'"
-              [(ngModel)]="password" minlength="12" maxlength="128" required></label>
-            <button [disabled]="busy() || !email || password.length < 12">{{ signingUp ? 'Sign up' : 'Sign in' }}</button>
-            <button type="button" [disabled]="busy()" (click)="switchMode()">{{ signingUp ? 'Already have an account?' : 'Create an account' }}</button>
+            @if (mode === 'verify' || mode === 'reset') {
+              <label>Email code <input name="authCode" [(ngModel)]="authCode" autocomplete="one-time-code" maxlength="64" required></label>
+            }
+            @if (needsPassword()) {
+              <label>Password <input name="password" type="password" [attr.autocomplete]="mode === 'login' ? 'current-password' : 'new-password'"
+                [(ngModel)]="password" minlength="12" maxlength="128" required></label>
+            }
+            <button [disabled]="busy() || !email || (needsPassword() && password.length < 12)
+              || ((mode === 'verify' || mode === 'reset') && authCode.trim().length !== 64)">{{ headings[mode] }}</button>
+            @if (mode === 'login') {
+              <button type="button" (click)="switchMode('forgot')" [disabled]="busy()">Forgot password?</button>
+              <button type="button" (click)="switchMode('signup')" [disabled]="busy()">Create an account</button>
+            } @else {
+              <button type="button" (click)="switchMode('login')" [disabled]="busy()">Back to sign in</button>
+            }
+            @if (mode === 'signup' || mode === 'forgot') {
+              <button type="button" (click)="switchMode(mode === 'signup' ? 'verify' : 'reset')" [disabled]="busy()">I have an email code</button>
+            }
+            @if (mode === 'verify' || mode === 'reset') {
+              <button type="button" (click)="switchMode(mode === 'verify' ? 'signup' : 'forgot')" [disabled]="busy()">Request another code</button>
+            }
           </form>
         </section>
       }
@@ -94,9 +107,16 @@ export class CustomerApp implements OnInit {
   readonly available = signal(true);
   readonly customer = signal<Customer | null>(null);
   readonly organizations = signal<Organization[]>([]);
-  readonly invitation = signal<Invitation | null>(null);
   readonly message = signal('');
-  signingUp = true;
+  mode: AuthMode = location.hash === '#verify' ? 'verify' : location.hash === '#reset' ? 'reset' : 'signup';
+  readonly headings: Record<AuthMode, string> = {
+    signup: 'Send verification code',
+    verify: 'Verify email and set password',
+    login: 'Sign in',
+    forgot: 'Send password reset code',
+    reset: 'Set new password',
+  };
+  authCode = '';
   email = '';
   password = '';
   organizationName = '';
@@ -106,8 +126,11 @@ export class CustomerApp implements OnInit {
 
   async ngOnInit() {
     try {
-      this.customer.set(await firstValueFrom(this.http.get<Customer>('/api/customer/session')));
-      await this.loadOrganizations();
+      const session = await firstValueFrom(this.http.get<Customer>('/api/customer/session'));
+      if (this.mode !== 'verify' && this.mode !== 'reset') {
+        this.customer.set(session);
+        await this.loadOrganizations();
+      }
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 404) this.available.set(false);
       else if (!(error instanceof HttpErrorResponse && error.status === 401)) this.message.set('Unable to load the customer workspace.');
@@ -118,17 +141,34 @@ export class CustomerApp implements OnInit {
 
   hasOwnedOrganizations() { return this.organizations().some(organization => organization.role === 'Owner'); }
 
-  expiration(invitation: Invitation) { return new Date(invitation.expiresAt).toLocaleString(); }
+  needsPassword() { return this.mode !== 'signup' && this.mode !== 'forgot'; }
 
-  switchMode() {
-    this.signingUp = !this.signingUp;
+  switchMode(mode: AuthMode) {
+    this.mode = mode;
     this.message.set('');
     this.password = '';
+    this.authCode = '';
   }
 
   authenticate() {
     return this.perform(async () => {
-      this.customer.set(await this.post<Customer>(this.signingUp ? 'signup' : 'login', { email: this.email, password: this.password }));
+      if (this.mode === 'signup' || this.mode === 'forgot') {
+        const signup = this.mode === 'signup';
+        await this.post(signup ? 'signup' : 'password/reset/request', { email: this.email });
+        this.switchMode(signup ? 'verify' : 'reset');
+        this.message.set('If the address is eligible, a code will arrive by email.');
+        return;
+      }
+      if (this.mode === 'verify' || this.mode === 'reset') {
+        const verifying = this.mode === 'verify';
+        await this.post(verifying ? 'verify' : 'password/reset', {
+          email: this.email, password: this.password, code: this.authCode.trim().toUpperCase(),
+        });
+        this.switchMode('login');
+        this.message.set(verifying ? 'Email verified. You can now sign in.' : 'Password updated. Sign in with your new password.');
+        return;
+      }
+      this.customer.set(await this.post<Customer>('login', { email: this.email, password: this.password }));
       this.password = '';
       await this.loadOrganizations();
     });
@@ -145,8 +185,9 @@ export class CustomerApp implements OnInit {
 
   invite() {
     return this.perform(async () => {
-      this.invitation.set(null);
-      this.invitation.set(await this.post<Invitation>('organizations/' + this.inviteOrganization + '/invitations', { email: this.inviteEmail }));
+      await this.post('organizations/' + this.inviteOrganization + '/invitations', { email: this.inviteEmail });
+      this.inviteEmail = '';
+      this.message.set('Invitation email sent.');
     });
   }
 
@@ -163,8 +204,8 @@ export class CustomerApp implements OnInit {
     return this.perform(async () => {
       await this.post('logout', {});
       this.customer.set(null);
+      this.switchMode('login');
       this.organizations.set([]);
-      this.invitation.set(null);
       this.inviteEmail = '';
       this.inviteOrganization = '';
       this.code = '';
@@ -187,11 +228,15 @@ export class CustomerApp implements OnInit {
       await action();
     } catch (error) {
       const status = error instanceof HttpErrorResponse ? error.status : 0;
+      if (status === 400 && error instanceof HttpErrorResponse && error.error?.title === 'The code is invalid or expired.') {
+        this.message.set(error.error.title);
+        return;
+      }
       const messages: Record<number, string> = {
         400: 'Check the values you entered.',
         401: 'Check your credentials or sign in again.',
         404: 'The organization or invitation is unavailable.',
-        409: 'An account already exists for this email.',
+        503: 'Email delivery is temporarily unavailable. Try again.',
         429: 'Too many attempts. Try again in a few minutes.',
       };
       this.message.set(messages[status] ?? 'The request failed. Try again.');

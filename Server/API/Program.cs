@@ -20,6 +20,30 @@ builder.Services.AddScoped<CustomerStore>();
 builder.Services.AddScoped<ICustomerRepository>(services => services.GetRequiredService<CustomerStore>());
 builder.Services.AddScoped<IInvitationRepository>(services => services.GetRequiredService<CustomerStore>());
 builder.Services.AddScoped<IPasswordHasher<CustomerAccount>, PasswordHasher<CustomerAccount>>();
+var customerEnabled = builder.Configuration.GetValue<bool>("Customer:Enabled");
+if (customerEnabled)
+{
+    if (!Uri.TryCreate(builder.Configuration["Customer:PublicOrigin"], UriKind.Absolute, out var origin) ||
+        origin.AbsolutePath != "/" || !string.IsNullOrEmpty(origin.Query + origin.Fragment + origin.UserInfo) ||
+        (origin.Scheme != Uri.UriSchemeHttps && !(builder.Environment.IsDevelopment() && origin.IsLoopback && origin.Scheme == Uri.UriSchemeHttp)))
+        throw new InvalidOperationException("Set Customer__PublicOrigin to the public HTTPS origin.");
+    var pickup = builder.Configuration["Customer:Email:PickupDirectory"];
+    if (builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(pickup))
+    {
+        builder.Services.AddSingleton<ICustomerEmail>(new PickupCustomerEmail(pickup));
+    }
+    else
+    {
+        var from = builder.Configuration["Customer:Email:From"];
+        var apiKey = builder.Configuration["Customer:Email:ApiKey"];
+        if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(apiKey))
+            throw new InvalidOperationException("Configure the customer email sender and API key.");
+        builder.Services.AddHttpClient("customer-email", client => client.Timeout = TimeSpan.FromSeconds(10));
+        builder.Services.AddScoped<ICustomerEmail>(services => new CustomerEmail(
+            services.GetRequiredService<IHttpClientFactory>().CreateClient("customer-email"), from, apiKey,
+            message => services.GetRequiredService<ILogger<CustomerEmail>>().LogWarning("{EmailDeliveryFailure}", message)));
+    }
+}
 builder.Services.AddScoped<IOrganizationRepository, OrganizationStore>();
 builder.Services.AddScoped<IStaffRepository, StaffStore>();
 builder.Services.AddScoped<IPasswordHasher<StaffAccount>, PasswordHasher<StaffAccount>>();
@@ -61,8 +85,9 @@ builder.Services.AddAuthentication().AddCookie(CustomerController.Scheme, option
     options.Events.OnValidatePrincipal = async context =>
     {
         if (!Guid.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ||
+            !Guid.TryParse(context.Principal?.FindFirstValue(CustomerController.SessionVersionClaim), out var version) ||
             !await context.HttpContext.RequestServices.GetRequiredService<ICustomerRepository>()
-                .Exists(id, context.HttpContext.RequestAborted))
+                .HasSession(id, version, context.HttpContext.RequestAborted))
             context.RejectPrincipal();
     };
 });
@@ -71,7 +96,7 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
     options.AddPolicy("customer-auth", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        (context.Connection.RemoteIpAddress, context.Request.Path.Value?.ToUpperInvariant()),
         _ => new FixedWindowRateLimiterOptions { Window = TimeSpan.FromMinutes(5), PermitLimit = 12 }));
     options.AddPolicy("customer-invite", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -110,7 +135,7 @@ app.Use(async (context, next) =>
     {
         context.Response.Headers.CacheControl = "no-store";
         if (context.Request.Path.StartsWithSegments("/api/customer") &&
-            !app.Configuration.GetValue<bool>("Customer:Enabled"))
+            !customerEnabled)
         {
             context.Response.StatusCode = 404;
             return;
